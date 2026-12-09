@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Shelf</title>
+<style>
+  :root { --bg:#14161a; --panel:#1d2026; --line:#2c3038; --text:#e9e6df; --muted:#9a978f; --accent:#e0a84f; --done:#6fae7a; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:14px 18px 6px; }
+  header h1 { font-size:15px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:0; font-weight:600; }
+  button { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 14px; cursor:pointer; }
+  button:active { transform:scale(.97); }
+  .ghost { background:none; border:none; color:var(--accent); padding:6px 4px; }
+  #library { padding:8px 18px 24px; }
+  .book { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:14px; background:var(--panel); border-radius:14px; margin-bottom:10px; }
+  .book .t { font-weight:600; }
+  .book .s { color:var(--muted); font-size:13px; }
+  #empty { color:var(--muted); padding:40px 18px; text-align:center; }
+  #player { display:none; }
+  .now { padding:6px 18px 0; }
+  .now .book-title { color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .now .chap-title { font-size:21px; font-weight:650; margin:4px 0 10px; min-height:2.8em; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .times { display:flex; justify-content:space-between; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+  .controls { display:flex; justify-content:center; align-items:center; gap:14px; padding:12px 0 6px; }
+  .controls .big { width:76px; height:76px; border-radius:50%; background:var(--accent); color:#1a1408; border:none; font-size:28px; }
+  .controls .sm { width:56px; height:56px; border-radius:50%; font-size:14px; padding:0; }
+  .row { display:flex; gap:10px; align-items:center; justify-content:center; padding:8px 18px; flex-wrap:wrap; }
+  .timer { background:var(--panel); border:1px solid var(--line); border-radius:14px; margin:8px 18px; padding:12px 14px; }
+  .timer label { color:var(--muted); font-size:13px; display:block; margin-bottom:8px; }
+  .timer .row { padding:0; justify-content:flex-start; }
+  .stepper { display:flex; align-items:center; gap:8px; }
+  .stepper span { min-width:2ch; text-align:center; font-size:20px; font-variant-numeric:tabular-nums; }
+  .stepper button { width:40px; height:40px; padding:0; border-radius:50%; }
+  #timerStatus { color:var(--accent); font-size:14px; margin-top:8px; min-height:1.2em; }
+  #chapters { list-style:none; margin:10px 0 40px; padding:0 10px; }
+  #chapters li { display:flex; align-items:center; gap:12px; padding:11px 8px; border-bottom:1px solid var(--line); }
+  #chapters li.cur { background:#262a31; border-radius:10px; }
+  #chapters .chk { width:26px; height:26px; flex:none; border-radius:50%; border:2px solid var(--line); display:grid; place-items:center; background:none; padding:0; font-size:14px; color:transparent; }
+  #chapters li.done .chk { background:var(--done); border-color:var(--done); color:#0d1a10; }
+  #chapters li.done .name { color:var(--muted); }
+  #chapters .name { flex:1; cursor:pointer; }
+  #chapters .len { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+  #busy { position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; place-items:center; text-align:center; padding:30px; }
+  select { font:inherit; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="hdr">Shelf</h1>
+  <div>
+    <button class="ghost" id="backBtn" style="display:none">Library</button>
+    <button class="ghost" id="addBtn">+ Add book</button>
+  </div>
+  <input type="file" id="file" accept=".m4b,.m4a,.mp4,.mp3,audio/*" hidden>
+</header>
+
+<section id="library">
+  <div id="empty">No books yet. Tap <b>+ Add book</b> and pick an .m4b file.<br><br>It gets copied into the app, so you only do this once per book.</div>
+  <div id="books"></div>
+</section>
+
+<section id="player">
+  <div class="now">
+    <div class="book-title" id="bookTitle"></div>
+    <div class="chap-title" id="chapTitle"></div>
+    <input type="range" id="seek" min="0" max="1000" value="0">
+    <div class="times"><span id="tCur">0:00</span><span id="tLeft">-0:00</span></div>
+  </div>
+  <div class="controls">
+    <button class="sm" id="prevCh" title="Previous chapter">⏮</button>
+    <button class="sm" id="back30">−30</button>
+    <button class="big" id="play">▶</button>
+    <button class="sm" id="fwd30">+30</button>
+    <button class="sm" id="nextCh" title="Next chapter">⏭</button>
+  </div>
+  <div class="row">
+    <select id="rate">
+      <option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.1">1.1×</option>
+      <option value="1.2">1.2×</option><option value="1.3">1.3×</option><option value="1.5">1.5×</option>
+      <option value="1.75">1.75×</option><option value="2">2×</option>
+    </select>
+    <span class="s" id="overall" style="color:var(--muted);font-size:13px"></span>
+  </div>
+  <div class="timer">
+    <label>Chapter timer: play this many chapters, then pause</label>
+    <div class="row">
+      <div class="stepper"><button id="tMinus">−</button><span id="tN">1</span><button id="tPlus">+</button></div>
+      <button id="tStart">Start</button>
+      <button id="tCancel" style="display:none">Cancel</button>
+    </div>
+    <div id="timerStatus"></div>
+  </div>
+  <ul id="chapters"></ul>
+</section>
+
+<div id="busy"><div id="busyMsg">Working…</div></div>
+<audio id="audio" preload="auto"></audio>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const audio = $('audio');
+
+/* ---------- storage: books (with audio blobs) in IndexedDB, progress in localStorage ---------- */
+const dbp = new Promise((res, rej) => {
+  const r = indexedDB.open('shelf', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('books', { keyPath: 'id' });
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+async function tx(mode, fn) {
+  const db = await dbp;
+  return new Promise((res, rej) => {
+    const t = db.transaction('books', mode); const s = t.objectStore('books');
+    const out = fn(s); t.oncomplete = () => res(out.result); t.onerror = () => rej(t.error);
+  });
+}
+const putBook = b => tx('readwrite', s => s.put(b));
+const getBook = id => tx('readonly', s => s.get(id));
+const delBook = id => tx('readwrite', s => s.delete(id));
+const allBooks = () => tx('readonly', s => s.getAll());
+const progKey = id => 'shelf:' + id;
+const loadProg = id => JSON.parse(localStorage.getItem(progKey(id)) || '{"pos":0,"done":[]}');
+const saveProg = (id, p) => localStorage.setItem(progKey(id), JSON.stringify(p));
+
+/* ---------- MP4 / M4B chapter parsing (Nero chpl, then QuickTime chapter track) ---------- */
+async function readBytes(blob, start, len) {
+  return new DataView(await blob.slice(start, start + len).arrayBuffer());
+}
+const fourcc = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o+1), dv.getUint8(o+2), dv.getUint8(o+3));
+function u64(dv, o) { return dv.getUint32(o) * 4294967296 + dv.getUint32(o + 4); }
+function children(dv, start, end) {
+  const out = [];
+  let p = start;
+  while (p + 8 <= end) {
+    let size = dv.getUint32(p), hdr = 8; const type = fourcc(dv, p + 4);
+    if (size === 1) { size = u64(dv, p + 8); hdr = 16; } else if (size === 0) size = end - p;
+    if (size < 8) break;
+    out.push({ type, start: p, body: p + hdr, end: Math.min(p + size, end) });
+    p += size;
+  }
+  return out;
+}
+const find = (list, t) => list.find(a => a.type === t);
+const decoder = new TextDecoder('utf-8');
+
+async function parseChapters(blob) {
+  // locate moov among top-level atoms (may be at start or end of file)
+  let p = 0, moov = null;
+  while (p + 8 <= blob.size) {
+    const h = await readBytes(blob, p, 16);
+    let size = h.getUint32(0); const type = fourcc(h, 4);
+    if (size === 1) size = u64(h, 8); else if (size === 0) size = blob.size - p;
+    if (type === 'moov') { moov = { start: p, size }; break; }
+    if (size < 8) break;
+    p += size;
+  }
+  if (!moov) return { duration: 0, chapters: [] };
+  const dv = await readBytes(blob, moov.start, moov.size);
+  const top = children(dv, 8, dv.byteLength);
+  let duration = 0;
+  const mvhd = find(top, 'mvhd');
+  if (mvhd) {
+    const v = dv.getUint8(mvhd.body);
+    duration = v === 1 ? u64(dv, mvhd.body + 24) / dv.getUint32(mvhd.body + 20)
+                       : dv.getUint32(mvhd.body + 16) / dv.getUint32(mvhd.body + 12);
+  }
+  // 1) Nero chpl inside udta
+  const udta = find(top, 'udta');
+  if (udta) {
+    const chpl = find(children(dv, udta.body, udta.end), 'chpl');
+    if (chpl) {
+      let o = chpl.body; const ver = dv.getUint8(o); o += 4; if (ver) o += 4;
+      const n = dv.getUint8(o); o += 1; const ch = [];
+      for (let i = 0; i < n && o < chpl.end; i++) {
+        const start = u64(dv, o) / 1e7; const len = dv.getUint8(o + 8);
+        const title = decoder.decode(new Uint8Array(dv.buffer, dv.byteOffset + o + 9, len));
+        ch.push({ start, title }); o += 9 + len;
+      }
+      if (ch.length > 1 || n === 1) return { duration, chapters: ch };
+    }
+  }
+  // 2) QuickTime chapter (text) track referenced by tref/chap
+  const traks = top.filter(a => a.type === 'trak').map(t => {
+    const kids = children(dv, t.body, t.end);
+    const tkhd = find(kids, 'tkhd');
+    const id = dv.getUint32(tkhd.body + (dv.getUint8(tkhd.body) === 1 ? 20 : 12));
+    return { t, kids, id };
+  });
+  let chapId = null;
+  for (const tr of traks) {
+    const tref = find(tr.kids, 'tref');
+    if (tref) { const c = find(children(dv, tref.body, tref.end), 'chap'); if (c) chapId = dv.getUint32(c.body); }
+  }
+  const ct = traks.find(t => t.id === chapId);
+  if (!ct) return { duration, chapters: [] };
+  const mdia = find(ct.kids, 'mdia'); const mk = children(dv, mdia.body, mdia.end);
+  const mdhd = find(mk, 'mdhd'); const mv = dv.getUint8(mdhd.body);
+  const ts = dv.getUint32(mdhd.body + (mv === 1 ? 20 : 12));
+  const minf = find(mk, 'minf'); const stbl = find(children(dv, minf.body, minf.end), 'stbl');
+  const sk = children(dv, stbl.body, stbl.end);
+  const stts = find(sk, 'stts'), stsz = find(sk, 'stsz'), stsc = find(sk, 'stsc');
+  const stco = find(sk, 'stco') || find(sk, 'co64'); const big = stco.type === 'co64';
+  const times = []; let t = 0;
+  for (let i = 0, n = dv.getUint32(stts.body + 4); i < n; i++) {
+    const c = dv.getUint32(stts.body + 8 + i*8), d = dv.getUint32(stts.body + 12 + i*8);
+    for (let k = 0; k < c; k++) { times.push(t / ts); t += d; }
+  }
+  const fixed = dv.getUint32(stsz.body + 4), count = dv.getUint32(stsz.body + 8);
+  const sizes = []; for (let i = 0; i < count; i++) sizes.push(fixed || dv.getUint32(stsz.body + 12 + i*4));
+  const nco = dv.getUint32(stco.body + 4); const offs = [];
+  for (let i = 0; i < nco; i++) offs.push(big ? u64(dv, stco.body + 8 + i*8) : dv.getUint32(stco.body + 8 + i*4));
+  const scs = []; for (let i = 0, n = dv.getUint32(stsc.body + 4); i < n; i++) scs.push([dv.getUint32(stsc.body+8+i*12), dv.getUint32(stsc.body+12+i*12)]);
+  const sampleOffs = []; let s = 0;
+  for (let c = 0; c < nco && s < count; c++) {
+    let per = 1; for (const [first, spc] of scs) if (first <= c + 1) per = spc;
+    let o = offs[c]; for (let k = 0; k < per && s < count; k++) { sampleOffs.push(o); o += sizes[s++]; }
+  }
+  const ch = [];
+  for (let i = 0; i < count; i++) {
+    const b = await readBytes(blob, sampleOffs[i], sizes[i]);
+    const len = b.getUint16(0);
+    ch.push({ start: times[i], title: decoder.decode(new Uint8Array(b.buffer, 2, Math.min(len, sizes[i] - 2))) });
+  }
+  return { duration, chapters: ch };
+}
+
+/* ---------- UI state ---------- */
+let book = null, prog = null, objUrl = null, timerLeft = 0, timerN = 1, lastChap = -1;
+
+const fmt = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(x).padStart(2,'0'); };
+const busy = msg => { $('busy').style.display = msg ? 'grid' : 'none'; if (msg) $('busyMsg').textContent = msg; };
+
+function chapterAt(t) {
+  const ch = book.chapters; let i = 0;
+  while (i + 1 < ch.length && ch[i + 1].start <= t + 0.25) i++;
+  return i;
+}
+const chapEnd = i => i + 1 < book.chapters.length ? book.chapters[i + 1].start : (audio.duration || book.duration);
+
+async function renderLibrary() {
+  const books = await allBooks();
+  $('empty').style.display = books.length ? 'none' : 'block';
+  $('books').innerHTML = '';
+  for (const b of books) {
+    const p = loadProg(b.id);
+    const el = document.createElement('div'); el.className = 'book';
+    el.innerHTML = `<div style="flex:1;cursor:pointer"><div class="t"></div><div class="s"></div></div><button class="ghost" style="color:var(--muted)">Remove</button>`;
+    el.querySelector('.t').textContent = b.title;
+    el.querySelector('.s').textContent = `${p.done.length}/${b.chapters.length} chapters done · at ${fmt(p.pos)}`;
+    el.firstElementChild.onclick = () => openBook(b.id);
+    el.querySelector('button').onclick = async () => {
+      if (!confirm(`Remove "${b.title}" from this phone? Your progress is kept.`)) return;
+      await delBook(b.id); renderLibrary();
+    };
+    $('books').appendChild(el);
+  }
+}
+
+function showLibrary() {
+  audio.pause();
+  $('player').style.display = 'none'; $('library').style.display = 'block';
+  $('backBtn').style.display = 'none'; $('addBtn').style.display = '';
+  $('hdr').textContent = 'Shelf';
+  renderLibrary();
+}
+
+async function openBook(id) {
+  busy('Opening…');
+  book = await getBook(id); prog = loadProg(id);
+  if (!book.chapters.length) book.chapters = [{ start: 0, title: book.title }];
+  if (objUrl) URL.revokeObjectURL(objUrl);
+  objUrl = URL.createObjectURL(book.blob);
+  audio.src = objUrl;
+  audio.playbackRate = parseFloat(localStorage.getItem('shelf:rate') || '1');
+  $('rate').value = String(audio.playbackRate);
+  $('library').style.display = 'none'; $('player').style.display = 'block';
+  $('backBtn').style.display = ''; $('addBtn').style.display = 'none';
+  $('hdr').textContent = 'Now playing';
+  $('bookTitle').textContent = book.title;
+  renderChapters();
+  await new Promise(r => { if (audio.readyState >= 1) r(); else audio.addEventListener('loadedmetadata', r, { once: true }); });
+  audio.currentTime = prog.pos || 0;
+  lastChap = chapterAt(audio.currentTime);
+  update(); busy(null);
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: book.title, artist: book.author || '' });
+}
+
+function renderChapters() {
+  const ul = $('chapters'); ul.innerHTML = '';
+  book.chapters.forEach((c, i) => {
+    const li = document.createElement('li'); li.dataset.i = i;
+    li.innerHTML = `<button class="chk" aria-label="Mark finished">✓</button><span class="name"></span><span class="len"></span>`;
+    li.querySelector('.name').textContent = c.title;
+    li.querySelector('.len').textContent = fmt(chapEnd(i) - c.start);
+    li.querySelector('.name').onclick = () => { seekTo(c.start); play(); };
+    li.querySelector('.chk').onclick = () => toggleDone(i);
+    ul.appendChild(li);
+  });
+  paintChapters();
+}
+function paintChapters() {
+  const cur = chapterAt(audio.currentTime || prog.pos || 0);
+  [...$('chapters').children].forEach((li, i) => {
+    li.classList.toggle('done', prog.done.includes(i));
+    li.classList.toggle('cur', i === cur);
+  });
+}
+function toggleDone(i) {
+  const k = prog.done.indexOf(i);
+  if (k >= 0) prog.done.splice(k, 1); else prog.done.push(i);
+  saveProg(book.id, prog); paintChapters();
+}
+function markDone(i) { if (!prog.done.includes(i)) { prog.done.push(i); saveProg(book.id, prog); } }
+
+function update() {
+  if (!book) return;
+  const t = audio.currentTime, i = chapterAt(t), cs = book.chapters[i].start, ce = chapEnd(i);
+  $('chapTitle').textContent = book.chapters[i].title;
+  $('tCur').textContent = fmt(t - cs);
+  $('tLeft').textContent = '-' + fmt(ce - t);
+  if (!seeking) $('seek').value = Math.round(((t - cs) / Math.max(1, ce - cs)) * 1000);
+  const total = audio.duration || book.duration;
+  $('overall').textContent = `${i + 1} of ${book.chapters.length} ·${fmt(total - t)} left in book`;
+  $('play').textContent = audio.paused ? '▶' : '❚❚';
+}
+
+let seeking = false;
+$('seek').addEventListener('input', () => { seeking = true; });
+$('seek').addEventListener('change', () => {
+  const i = chapterAt(audio.currentTime), cs = book.chapters[i].start, ce = chapEnd(i);
+  seekTo(cs + ($('seek').value / 1000) * (ce - cs)); seeking = false;
+});
+
+function seekTo(t) {
+  audio.currentTime = Math.max(0, Math.min(t, (audio.duration || book.duration) - 0.5));
+  lastChap = chapterAt(audio.currentTime);
+  save(); update(); paintChapters();
+}
+function play() { audio.play().catch(e => alert('Could not play: ' + e.message)); }
+function save() { if (book) { prog.pos = audio.currentTime; saveProg(book.id, prog); } }
+
+/* chapter boundary handling: checkmarks + chapter timer */
+audio.addEventListener('timeupdate', () => {
+  if (!book) return;
+  const i = chapterAt(audio.currentTime);
+  if (i !== lastChap) {
+    if (i === lastChap + 1 && !audio.paused) {
+      markDone(lastChap);
+      if (timerLeft > 0) {
+        timerLeft--;
+        if (timerLeft === 0) {
+          audio.pause(); audio.currentTime = book.chapters[i].start;
+          setTimerStatus(`Paused at the start of "${book.chapters[i].title}".`);
+          $('tStart').style.display = ''; $('tCancel').style.display = 'none';
+        } else setTimerStatus();
+      }
+    }
+    lastChap = i; paintChapters();
+  }
+  update();
+  if (Math.abs((prog.pos || 0) - audio.currentTime) > 5) save();
+});
+// any jump (scrubbing, lock-screen seek) is not "finishing" a chapter
+audio.addEventListener('seeking', () => { if (book) lastChap = chapterAt(audio.currentTime); });
+audio.addEventListener('ended', () => { markDone(book.chapters.length - 1); paintChapters(); save(); });
+audio.addEventListener('play', update); audio.addEventListener('pause', () => { save(); update(); });
+document.addEventListener('visibilitychange', save);
+window.addEventListener('pagehide', save);
+audio.addEventListener('error', () => alert('The audio stopped with an error. The file may be damaged at this point.'));
+
+function setTimerStatus(msg) {
+  $('timerStatus').textContent = msg != null ? msg :
+    timerLeft > 0 ? `Will pause after ${timerLeft} more chapter end${timerLeft > 1 ? 's' : ''}.` : '';
+}
+$('tMinus').onclick = () => { timerN = Math.max(1, timerN - 1); $('tN').textContent = timerN; };
+$('tPlus').onclick = () => { timerN = Math.min(99, timerN + 1); $('tN').textContent = timerN; };
+$('tStart').onclick = () => {
+  timerLeft = timerN; setTimerStatus();
+  $('tStart').style.display = 'none'; $('tCancel').style.display = '';
+  if (audio.paused) play();
+};
+$('tCancel').onclick = () => { timerLeft = 0; setTimerStatus(''); $('tStart').style.display = ''; $('tCancel').style.display = 'none'; };
+
+$('play').onclick = () => audio.paused ? play() : audio.pause();
+$('back30').onclick = () => seekTo(audio.currentTime - 30);
+$('fwd30').onclick = () => seekTo(audio.currentTime + 30);
+$('prevCh').onclick = () => { const i = chapterAt(audio.currentTime);
+  seekTo(audio.currentTime - book.chapters[i].start > 3 || i === 0 ? book.chapters[i].start : book.chapters[i - 1].start); };
+$('nextCh').onclick = () => { const i = chapterAt(audio.currentTime); if (i + 1 < book.chapters.length) seekTo(book.chapters[i + 1].start); };
+$('rate').onchange = () => { audio.playbackRate = parseFloat($('rate').value); localStorage.setItem('shelf:rate', $('rate').value); };
+$('backBtn').onclick = showLibrary;
+
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession;
+  ms.setActionHandler('play', play);
+  ms.setActionHandler('pause', () => audio.pause());
+  ms.setActionHandler('seekbackward', () => seekTo(audio.currentTime - 30));
+  ms.setActionHandler('seekforward', () => seekTo(audio.currentTime + 30));
+  try { ms.setActionHandler('seekto', d => seekTo(d.seekTime)); } catch {}
+  try { ms.setActionHandler('previoustrack', () => $('prevCh').click()); ms.setActionHandler('nexttrack', () => $('nextCh').click()); } catch {}
+}
+
+/* ---------- adding a book ---------- */
+$('addBtn').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    busy('Reading chapters…');
+    let meta = { duration: 0, chapters: [] };
+    try { meta = await parseChapters(f); } catch (err) { console.warn('chapter parse failed', err); }
+    busy(`Copying "${f.name}" into the app (${(f.size/1048576).toFixed(0)} MB). Keep this screen open…`);
+    if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
+    const id = f.name + ':' + f.size;
+    const blob = new Blob([f], { type: 'audio/mp4' });
+    await putBook({ id, title: f.name.replace(/\.[^.]+$/, ''), blob, chapters: meta.chapters, duration: meta.duration });
+    busy(null); openBook(id);
+  } catch (err) {
+    busy(null); alert('Could not add the book: ' + err.message + '\n\nYour phone may be low on storage.');
+  }
+};
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+renderLibrary();
+</script>
+</body>
+</html>
