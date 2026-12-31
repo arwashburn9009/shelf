@@ -9,7 +9,8 @@ android {
     defaultConfig {
         applicationId = "io.github.arwashburn9009.shelf"
         minSdk = 26
-        targetSdk = 36
+        // Not 35+: Android 15 then refuses audio focus when a watch or headset restarts a closed app.
+        targetSdk = 34
         versionCode = 1
         versionName = "1.0"
     }

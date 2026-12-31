@@ -1,5 +1,8 @@
 package shelf.player
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -16,6 +19,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaButtonReceiver
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -76,6 +80,24 @@ class PlaybackService : MediaLibraryService() {
                 )
             )
             .build()
+    }
+
+    /**
+     * Android refuses sound to an app that isn't in the foreground yet, and Media3 only goes there once playback
+     * starts. So when a watch or headset wakes a closed Shelf, go first. Media3 then replaces this notification.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON && player.currentMediaItem == null) {
+            val channel = DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
+            getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel(channel, "Now playing", NotificationManager.IMPORTANCE_LOW))
+            startForeground(
+                DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID,
+                Notification.Builder(this, channel).setSmallIcon(androidx.media3.session.R.drawable.media3_icon_play)
+                    .setContentTitle("Starting your book").build(),
+            )
+        }
+        return super.onStartCommand(intent, flags, startId)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
