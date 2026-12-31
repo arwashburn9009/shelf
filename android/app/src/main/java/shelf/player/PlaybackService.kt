@@ -205,6 +205,13 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private inner class Callback : MediaLibrarySession.Callback {
+        // Media3 ignores buttons from apps it can't look up, and Android hides a watch's companion app from Shelf.
+        // So let any app control playback: the worst it can do is pause or skip a book.
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+                .build()
+
         override fun onSetMediaItems(
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long,

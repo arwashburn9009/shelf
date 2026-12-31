@@ -11,8 +11,8 @@ android {
         minSdk = 26
         // Not 35+: Android 15 then refuses audio focus when a watch or headset restarts a closed app.
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
     // The key is kept out of this public repo. Without it, release builds come out unsigned.
     val key = System.getenv("SHELF_KEYSTORE")
