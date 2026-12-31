@@ -31,3 +31,6 @@ Copying a 1 GB book takes a minute or two; keep the screen open while it runs.
 - Tap a chapter name to jump there. Tap the circle to check/uncheck it. Chapters check themselves off when you play past their end.
 - Chapter timer: pick a number, tap Start. It pauses right at the start of the next chapter after that many chapter ends.
 - Lock-screen / headphone controls work for play, pause, ±30 s and next/previous chapter.
+
+## Android app
+A real Android app with the same features is in [`android/`](android/README.md). It keeps your place on a watch or headset even after the app was closed.
